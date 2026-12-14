@@ -8,8 +8,6 @@ updates:
       gomod:
         patterns:
           - "*"
-        exclude-patterns:
-          - "*gql*"
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:

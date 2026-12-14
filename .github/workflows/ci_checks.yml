@@ -165,3 +165,9 @@ jobs:
       - name: Run tests
         run: go test ./... -count=1 -race
 
+  success_check:
+    needs: [code_changed, codeql_analysis, dont_break_connectopus, golangci-lint, go_tests]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}" = false
