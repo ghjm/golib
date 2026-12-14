@@ -24,6 +24,9 @@ func TestSSHJWT(t *testing.T) {
 	}
 	var keys []*agent.Key
 	keys, err = a.List()
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(keys) != 1 {
 		t.Fatal("key failed to load or mysterious key appeared")
 	}
