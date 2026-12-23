@@ -305,6 +305,105 @@ func TestRemovedChildStopsBeforeReconcileReturns(t *testing.T) {
 	}
 }
 
+func TestPointerComponentEquality(t *testing.T) {
+	defer goleak.VerifyNone(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var starts atomic.Int32
+	stopped := make(chan struct{}, 1)
+	comp := &Component[string, int]{
+		Config:   "x",
+		TypeName: "x",
+		StartFn: func(ctx context.Context, ri *RunningItem, done func()) (int, error) {
+			starts.Add(1)
+			go func() {
+				<-ctx.Done()
+				done()
+				stopped <- struct{}{}
+			}()
+			return 1, nil
+		},
+	}
+
+	root := NewRootRunningItem(ctx, "root")
+	root.Reconcile(comp)
+	root.Reconcile(comp)
+	root.Reconcile(*comp)
+	if starts.Load() != 1 {
+		t.Fatalf("starts = %d", starts.Load())
+	}
+	cancel()
+	select {
+	case <-stopped:
+	case <-time.After(time.Second):
+		t.Fatal("component did not stop")
+	}
+}
+
+func TestStopWaitsBeyondTimeout(t *testing.T) {
+	defer goleak.VerifyNone(t)
+	oldStop := stopTimeout
+	stopTimeout = 5 * time.Millisecond
+	defer func() { stopTimeout = oldStop }()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var starts atomic.Int32
+	oldCanceled := make(chan struct{})
+	releaseOld := make(chan struct{})
+	secondStopped := make(chan struct{}, 1)
+	start := func(ctx context.Context, ri *RunningItem, done func()) (int, error) {
+		n := starts.Add(1)
+		go func() {
+			<-ctx.Done()
+			if n == 1 {
+				close(oldCanceled)
+				<-releaseOld
+			}
+			done()
+			if n == 2 {
+				secondStopped <- struct{}{}
+			}
+		}()
+		return int(n), nil
+	}
+	comp1 := Component[string, int]{Config: "one", TypeName: "one", StartFn: start}
+	comp2 := Component[string, int]{Config: "two", TypeName: "two", StartFn: start}
+
+	root := NewRootRunningItem(ctx, "root")
+	root.Reconcile(comp1)
+	reconcileDone := make(chan struct{})
+	go func() {
+		root.Reconcile(comp2)
+		close(reconcileDone)
+	}()
+	select {
+	case <-oldCanceled:
+	case <-time.After(time.Second):
+		t.Fatal("old component was not cancelled")
+	}
+	select {
+	case <-reconcileDone:
+		t.Fatal("replacement started before old component finished cleanup")
+	case <-time.After(30 * time.Millisecond):
+	}
+	close(releaseOld)
+	select {
+	case <-reconcileDone:
+	case <-time.After(time.Second):
+		t.Fatal("reconcile did not finish")
+	}
+	if starts.Load() != 2 {
+		t.Fatalf("starts = %d", starts.Load())
+	}
+	cancel()
+	select {
+	case <-secondStopped:
+	case <-time.After(time.Second):
+		t.Fatal("replacement did not stop")
+	}
+}
+
 func TestConcurrentAccess(t *testing.T) {
 	defer goleak.VerifyNone(t)
 	baseCtx, cancel := context.WithCancel(context.Background())

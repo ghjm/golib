@@ -58,14 +58,22 @@ type Component[C, I any] struct {
 }
 
 func (c Component[C, I]) ParentEqual(old ConfigItem) bool {
-	prev, ok := old.(Component[C, I])
-	if !ok {
+	var prev C
+	switch v := old.(type) {
+	case Component[C, I]:
+		prev = v.Config
+	case *Component[C, I]:
+		if v == nil {
+			return false
+		}
+		prev = v.Config
+	default:
 		return false
 	}
 	if c.Equal != nil {
-		return c.Equal(prev.Config, c.Config)
+		return c.Equal(prev, c.Config)
 	}
-	return reflect.DeepEqual(prev.Config, c.Config)
+	return reflect.DeepEqual(prev, c.Config)
 }
 
 func (c Component[C, I]) Start(ctx context.Context, ri *RunningItem, done func()) (any, error) {
@@ -374,24 +382,22 @@ func (ri *RunningItem) stopLocked() {
 
 func (ri *RunningItem) waitStopped(doneCh, workerCh <-chan struct{}) {
 	name := ri.QualifiedName()
-	if doneCh != nil {
+	wait := func(ch <-chan struct{}, what string) {
+		if ch == nil {
+			return
+		}
 		t := time.NewTimer(stopTimeout)
 		select {
-		case <-doneCh:
+		case <-ch:
 			t.Stop()
+			return
 		case <-t.C:
-			log.Warnf("%s is taking a long time to stop", name)
+			log.Warnf("%s is taking a long time to stop", what)
 		}
+		<-ch
 	}
-	if workerCh != nil {
-		t := time.NewTimer(stopTimeout)
-		select {
-		case <-workerCh:
-			t.Stop()
-		case <-t.C:
-			log.Warnf("%s start worker is taking a long time to stop", name)
-		}
-	}
+	wait(doneCh, name)
+	wait(workerCh, name+" start worker")
 }
 
 func (ri *RunningItem) parentContext() context.Context {
