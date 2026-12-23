@@ -24,7 +24,6 @@ func NewExpector[T comparable](ctx context.Context) *Expector[T] {
 		for {
 			select {
 			case <-ctx.Done():
-				close(e.clear)
 				return
 			case item := <-e.expect:
 				expectations.Set(item, struct{}{})
