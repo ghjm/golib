@@ -94,7 +94,9 @@ jobs:
 
     - name: Use local golib
       working-directory: './connectopus'
-      run: 'echo "replace github.com/ghjm/golib => $GITHUB_WORKSPACE" >> go.mod'
+      run: |
+        echo "replace github.com/ghjm/golib => $GITHUB_WORKSPACE" >> go.mod
+        go mod tidy
 
     - name: Build Connectopus
       working-directory: './connectopus'
