@@ -1,0 +1,17 @@
+---
+repos:
+  - repo: https://github.com/dnephin/pre-commit-golang
+    rev: v0.5.0
+    hooks:
+      - id: go-fmt
+      - id: golangci-lint
+        types: [file]
+        files: '\.go$|^go\.(mod|sum)$'
+  - repo: local
+    hooks:
+      - id: go-unit-tests
+        name: Go tests with race detection
+        language: system
+        entry: go test -race -count=1 ./...
+        pass_filenames: false
+        files: '\.go$|^go\.(mod|sum)$'
